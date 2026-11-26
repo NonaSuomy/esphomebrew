@@ -1,0 +1,53 @@
+name: Discord notifications
+
+on:
+  issues:
+    types: [opened, reopened, closed]
+  # This runs against the base branch and never checks out or executes pull request code.
+  pull_request_target:
+    types: [opened, reopened, closed, ready_for_review]
+  release:
+    types: [published]
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post event to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action || 'pushed' }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_TITLE: ${{ github.event.issue.title || github.event.pull_request.title || github.event.release.name || github.event.head_commit.message || github.ref_name }}
+          EVENT_URL: ${{ github.event.issue.html_url || github.event.pull_request.html_url || github.event.release.html_url || github.event.compare || format('{0}/{1}/commit/{2}', github.server_url, github.repository, github.sha) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          event = os.environ["EVENT_NAME"].replace("_", " ")
+          action = os.environ["EVENT_ACTION"]
+          repository = os.environ["REPOSITORY"]
+          title = (os.environ.get("EVENT_TITLE") or event).splitlines()[0][:500]
+          url = os.environ["EVENT_URL"]
+          content = f"**{repository}** — {event} {action}: {title}\n{url}"
+
+          payload = {
+              "content": content[:1900],
+              "allowed_mentions": {"parse": []},
+          }
+          request = urllib.request.Request(
+              os.environ["DISCORD_WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=15) as response:
+              print(f"Discord returned HTTP {response.status}")
+          PY
