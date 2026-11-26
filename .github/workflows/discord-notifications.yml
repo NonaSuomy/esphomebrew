@@ -1,6 +1,7 @@
 name: Discord notifications
 
 on:
+  workflow_dispatch:
   issues:
     types: [opened, reopened, closed]
   # This runs against the base branch and never checks out or executes pull request code.
@@ -21,7 +22,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_ACTION: ${{ github.event.action || 'pushed' }}
+          EVENT_ACTION: ${{ github.event.action || (github.event_name == 'workflow_dispatch' && 'test') || 'pushed' }}
           REPOSITORY: ${{ github.repository }}
           EVENT_TITLE: ${{ github.event.issue.title || github.event.pull_request.title || github.event.release.name || github.event.head_commit.message || github.ref_name }}
           EVENT_URL: ${{ github.event.issue.html_url || github.event.pull_request.html_url || github.event.release.html_url || github.event.compare || format('{0}/{1}/commit/{2}', github.server_url, github.repository, github.sha) }}
@@ -42,8 +43,9 @@ jobs:
               "content": content[:1900],
               "allowed_mentions": {"parse": []},
           }
+          webhook_url = os.environ["DISCORD_WEBHOOK_URL"].strip().removesuffix("/github")
           request = urllib.request.Request(
-              os.environ["DISCORD_WEBHOOK_URL"],
+              webhook_url,
               data=json.dumps(payload).encode("utf-8"),
               headers={"Content-Type": "application/json"},
               method="POST",
