@@ -30,6 +30,7 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import urllib.error
           import urllib.request
 
           event = os.environ["EVENT_NAME"].replace("_", " ")
@@ -44,12 +45,19 @@ jobs:
               "allowed_mentions": {"parse": []},
           }
           webhook_url = os.environ["DISCORD_WEBHOOK_URL"].strip().removesuffix("/github")
+          if not webhook_url:
+              raise SystemExit("DISCORD_WEBHOOK_URL is empty; check the repository Actions secret.")
           request = urllib.request.Request(
               webhook_url,
               data=json.dumps(payload).encode("utf-8"),
               headers={"Content-Type": "application/json"},
               method="POST",
           )
-          with urllib.request.urlopen(request, timeout=15) as response:
-              print(f"Discord returned HTTP {response.status}")
+          try:
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  print(f"Discord returned HTTP {response.status}")
+          except urllib.error.HTTPError as error:
+              # Log Discord's response, but never print the request URL because it contains the token.
+              print(f"Discord returned HTTP {error.code}: {error.read().decode('utf-8', errors='replace')[:1000]}")
+              raise
           PY
